@@ -17,6 +17,8 @@ jobs:
       RCLONE_CONFIG_GDRIVE_TOKEN: ${{ secrets.GDRIVE_TOKEN }}
       PREV_DIR: prev
       OUT_DIR: out
+      ALPACA_KEY_ID: ${{ secrets.ALPACA_KEY_ID }}
+      ALPACA_SECRET_KEY: ${{ secrets.ALPACA_SECRET_KEY }}
     steps:
       - name: Get the code
         uses: actions/checkout@v4
@@ -27,7 +29,7 @@ jobs:
           python-version: '3.12'
 
       - name: Install Python packages
-        run: pip install -U yfinance pandas
+        run: pip install -U yfinance pandas requests
 
       - name: Install rclone (Google Drive copier)
         run: curl -fsSL https://rclone.org/install.sh | sudo bash
@@ -35,11 +37,15 @@ jobs:
       - name: Download earlier manifests from Drive
         run: |
           mkdir -p prev
-          rclone copy gdrive: prev --include "/*/manifest_*.csv" -v
+          rclone copy gdrive: prev --include "/*/manifest_*.csv" --include "/*/alpaca_manifest_*.csv" -v
           rclone lsf gdrive: --dirs-only > prev/_dirs.txt
 
       - name: Pull new bars from Yahoo
         run: python backtesting/weekly_pull.py
+
+      - name: Pull trade-backed SIP and BOATS minute bars from Alpaca
+        if: always()
+        run: python backtesting/alpaca_weekly_pull.py
 
       - name: Upload this week's files to Drive
         if: always()
