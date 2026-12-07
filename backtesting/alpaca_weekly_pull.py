@@ -34,8 +34,9 @@ OVERLAP = dt.timedelta(days=2)
 
 def tickers() -> list[str]:
     raw = (HERE / "tickers.txt").read_text().replace("\n", ",")
-    return list(dict.fromkeys(s.split(":")[-1].strip().upper()
-                              for s in raw.split(",") if s.strip() and not s.split(":")[-1].strip().startswith("^")))
+    watch = [s.split(":")[-1].strip().upper()
+             for s in raw.split(",") if s.strip() and not s.split(":")[-1].strip().startswith("^")]
+    return list(dict.fromkeys(["QQQ"] + watch))
 
 
 def as_utc(value: str) -> dt.datetime:
