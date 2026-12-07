@@ -1,0 +1,59 @@
+name: Weekly Alpaca SIP and BOATS archive
+
+on:
+  schedule:
+    - cron: '30 11 * * 0'  # Sunday 11:30 UTC (6:30 a.m. EST / 7:30 a.m. EDT)
+  workflow_dispatch: {}
+
+concurrency:
+  group: alpaca-weekly-archive
+  cancel-in-progress: false
+
+jobs:
+  archive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    env:
+      RCLONE_CONFIG_GDRIVE_TYPE: drive
+      RCLONE_CONFIG_GDRIVE_SCOPE: drive
+      RCLONE_CONFIG_GDRIVE_ROOT_FOLDER_ID: 1fgnnIEGTCU9Za06TVp_H2cVnQErZA3r6
+      RCLONE_CONFIG_GDRIVE_TOKEN: ${{ secrets.GDRIVE_TOKEN }}
+      ALPACA_KEY_ID: ${{ secrets.ALPACA_KEY_ID }}
+      ALPACA_SECRET_KEY: ${{ secrets.ALPACA_SECRET_KEY }}
+      PREV_DIR: prev/alpaca
+      OUT_DIR: out
+    steps:
+      - name: Check out the ticker list and pull script
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install packages
+        run: python -m pip install requests
+
+      - name: Verify repository secrets are configured
+        run: |
+          test -n "$RCLONE_CONFIG_GDRIVE_TOKEN" || { echo 'GDRIVE_TOKEN repository secret is missing'; exit 1; }
+          test -n "$ALPACA_KEY_ID" || { echo 'ALPACA_KEY_ID repository secret is missing'; exit 1; }
+          test -n "$ALPACA_SECRET_KEY" || { echo 'ALPACA_SECRET_KEY repository secret is missing'; exit 1; }
+
+      - name: Install rclone
+        run: curl -fsSL https://rclone.org/install.sh | sudo bash
+
+      - name: Read the earlier Alpaca manifests
+        run: |
+          mkdir -p "$PREV_DIR"
+          rclone mkdir gdrive:alpaca
+          rclone copy gdrive:alpaca "$PREV_DIR" --include '/*/manifest_*.csv' -v
+          rclone lsf gdrive:alpaca --dirs-only > "$PREV_DIR/_dirs.txt"
+
+      - name: Pull new SIP and BOATS bars
+        run: python backtesting/alpaca_weekly_pull.py
+
+      - name: Upload bars and manifest to Drive
+        if: always()
+        run: |
+          if [ -d out/alpaca ]; then rclone copy out/alpaca gdrive:alpaca --transfers 8 -v; fi
